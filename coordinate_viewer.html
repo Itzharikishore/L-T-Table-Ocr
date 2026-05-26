@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coordinate Viewer</title>
+  <style>
+    :root {
+      --bg: #f4f1e8;
+      --panel: rgba(255, 252, 245, 0.92);
+      --ink: #1f2328;
+      --accent: #0b6e4f;
+      --accent-2: #d94841;
+      --grid: rgba(30, 144, 255, 0.18);
+      --major: rgba(217, 72, 65, 0.3);
+      --shadow: 0 14px 30px rgba(31, 35, 40, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(11, 110, 79, 0.08), transparent 24%),
+        linear-gradient(180deg, #f7f5ef 0%, var(--bg) 100%);
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      padding: 20px;
+      background: var(--panel);
+      border-right: 1px solid rgba(31, 35, 40, 0.08);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--shadow);
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow: auto;
+      z-index: 2;
+    }
+
+    .title {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.1;
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: #4f5b66;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .panel {
+      margin-bottom: 16px;
+      padding: 14px;
+      border: 1px solid rgba(31, 35, 40, 0.08);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #56616b;
+    }
+
+    .stats {
+      display: grid;
+      gap: 8px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 14px;
+    }
+
+    .stat {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 10px;
+      background: #faf8f1;
+      border-radius: 10px;
+    }
+
+    .crop-box {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 14px;
+      white-space: pre-wrap;
+      background: #f5f4ef;
+      border-radius: 10px;
+      padding: 10px;
+      line-height: 1.5;
+    }
+
+    .controls {
+      display: grid;
+      gap: 10px;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+      color: #4f5b66;
+    }
+
+    input[type="range"],
+    input[type="text"] {
+      width: 100%;
+    }
+
+    input[type="text"] {
+      padding: 10px 12px;
+      border: 1px solid rgba(31, 35, 40, 0.12);
+      border-radius: 10px;
+      background: white;
+      font-size: 14px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 14px;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #dfe8e2;
+      color: #1f2328;
+    }
+
+    .workspace {
+      min-width: 0;
+      padding: 20px;
+    }
+
+    .stage-shell {
+      border-radius: 18px;
+      overflow: hidden;
+      background: white;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(31, 35, 40, 0.08);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: #f9f6ee;
+      border-bottom: 1px solid rgba(31, 35, 40, 0.08);
+      flex-wrap: wrap;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hint {
+      font-size: 13px;
+      color: #5f6b76;
+    }
+
+    .viewer {
+      position: relative;
+      overflow: auto;
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 40px 40px;
+      height: calc(100vh - 110px);
+    }
+
+    .canvas-wrap {
+      position: relative;
+      transform-origin: top left;
+      width: max-content;
+    }
+
+    #image {
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .badge {
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(11, 110, 79, 0.09);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 980px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        position: static;
+        height: auto;
+        border-right: 0;
+        border-bottom: 1px solid rgba(31, 35, 40, 0.08);
+      }
+
+      .viewer {
+        height: 70vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <h1 class="title">Coordinate Viewer</h1>
+      <p class="subtitle">
+        Move the cursor over the image to read exact pixel coordinates. Drag to create a crop box and copy the values directly.
+      </p>
+
+      <div class="panel">
+        <h2>Image</h2>
+        <div class="controls">
+          <label>
+            Image Path
+            <input id="imagePath" type="text" value="output/LANT-P2C3-GEO-DR-TUN-51594--GEO-PROFILE(30-04-2026)-KELLYS-TO-KMC-(2)-(1)-1.png" />
+          </label>
+          <button id="loadImage">Load Image</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Live Cursor</h2>
+        <div class="stats">
+          <div class="stat"><span>x</span><strong id="cursorX">-</strong></div>
+          <div class="stat"><span>y</span><strong id="cursorY">-</strong></div>
+          <div class="stat"><span>pixel</span><strong id="cursorXY">(-, -)</strong></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Crop Selection</h2>
+        <div class="stats">
+          <div class="stat"><span>x1</span><strong id="cropX1">-</strong></div>
+          <div class="stat"><span>y1</span><strong id="cropY1">-</strong></div>
+          <div class="stat"><span>x2</span><strong id="cropX2">-</strong></div>
+          <div class="stat"><span>y2</span><strong id="cropY2">-</strong></div>
+          <div class="stat"><span>width</span><strong id="cropWidth">-</strong></div>
+          <div class="stat"><span>height</span><strong id="cropHeight">-</strong></div>
+        </div>
+        <div id="cropText" class="crop-box">x1=_, y1=_, x2=_, y2=_</div>
+      </div>
+
+      <div class="panel">
+        <h2>View</h2>
+        <div class="controls">
+          <div class="toolbar-group">
+            <button id="fitImage" type="button">Fit Image</button>
+            <button id="zoom100" type="button" class="secondary">100%</button>
+            <button id="zoom200" type="button" class="secondary">200%</button>
+          </div>
+          <label>
+            Zoom
+            <input id="zoom" type="range" min="5" max="300" value="100" />
+          </label>
+          <div class="stat"><span>zoom</span><strong id="zoomValue">100%</strong></div>
+          <button id="resetSelection" class="secondary">Reset Selection</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div class="stage-shell">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <span class="badge">Top-left origin</span>
+            <span class="hint">Move mouse for live coordinates. Click and drag for crop bounds.</span>
+          </div>
+          <div class="toolbar-group">
+            <span class="hint" id="imageMeta">Loading image…</span>
+          </div>
+        </div>
+
+        <div id="viewer" class="viewer">
+          <div id="canvasWrap" class="canvas-wrap">
+            <img id="image" alt="Coordinate target" />
+            <canvas id="overlay"></canvas>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const image = document.getElementById("image");
+    const overlay = document.getElementById("overlay");
+    const ctx = overlay.getContext("2d");
+    const viewer = document.getElementById("viewer");
+    const canvasWrap = document.getElementById("canvasWrap");
+
+    const cursorX = document.getElementById("cursorX");
+    const cursorY = document.getElementById("cursorY");
+    const cursorXY = document.getElementById("cursorXY");
+    const cropX1 = document.getElementById("cropX1");
+    const cropY1 = document.getElementById("cropY1");
+    const cropX2 = document.getElementById("cropX2");
+    const cropY2 = document.getElementById("cropY2");
+    const cropWidth = document.getElementById("cropWidth");
+    const cropHeight = document.getElementById("cropHeight");
+    const cropText = document.getElementById("cropText");
+    const zoomInput = document.getElementById("zoom");
+    const zoomValue = document.getElementById("zoomValue");
+    const imageMeta = document.getElementById("imageMeta");
+    const imagePath = document.getElementById("imagePath");
+    const loadImageButton = document.getElementById("loadImage");
+    const resetSelectionButton = document.getElementById("resetSelection");
+    const fitImageButton = document.getElementById("fitImage");
+    const zoom100Button = document.getElementById("zoom100");
+    const zoom200Button = document.getElementById("zoom200");
+
+    let naturalWidth = 0;
+    let naturalHeight = 0;
+    let currentScale = 1;
+    let hoverPoint = null;
+    let dragStart = null;
+    let dragCurrent = null;
+    let selection = null;
+    let viewMode = "fit";
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function syncCanvas() {
+      overlay.width = image.clientWidth;
+      overlay.height = image.clientHeight;
+      overlay.style.width = image.clientWidth + "px";
+      overlay.style.height = image.clientHeight + "px";
+      drawOverlay();
+    }
+
+    function updateZoomButtons() {
+      fitImageButton.className = viewMode === "fit" ? "" : "secondary";
+      zoom100Button.className = viewMode === "100" ? "" : "secondary";
+      zoom200Button.className = viewMode === "200" ? "" : "secondary";
+    }
+
+    function imagePointFromEvent(event) {
+      const rect = image.getBoundingClientRect();
+      const localX = clamp(event.clientX - rect.left, 0, rect.width);
+      const localY = clamp(event.clientY - rect.top, 0, rect.height);
+
+      const x = clamp(Math.round(localX / currentScale), 0, naturalWidth - 1);
+      const y = clamp(Math.round(localY / currentScale), 0, naturalHeight - 1);
+      return { x, y };
+    }
+
+    function toDisplay(point) {
+      return {
+        x: point.x * currentScale,
+        y: point.y * currentScale,
+      };
+    }
+
+    function updateCursor(point) {
+      hoverPoint = point;
+      cursorX.textContent = point.x;
+      cursorY.textContent = point.y;
+      cursorXY.textContent = `(${point.x}, ${point.y})`;
+      drawOverlay();
+    }
+
+    function updateSelectionStats() {
+      if (!selection) {
+        cropX1.textContent = "-";
+        cropY1.textContent = "-";
+        cropX2.textContent = "-";
+        cropY2.textContent = "-";
+        cropWidth.textContent = "-";
+        cropHeight.textContent = "-";
+        cropText.textContent = "x1=_, y1=_, x2=_, y2=_";
+        return;
+      }
+
+      const { x1, y1, x2, y2 } = selection;
+      cropX1.textContent = x1;
+      cropY1.textContent = y1;
+      cropX2.textContent = x2;
+      cropY2.textContent = y2;
+      cropWidth.textContent = x2 - x1;
+      cropHeight.textContent = y2 - y1;
+      cropText.textContent = `x1=${x1}, y1=${y1}, x2=${x2}, y2=${y2}`;
+    }
+
+    function normalizeBox(a, b) {
+      return {
+        x1: Math.min(a.x, b.x),
+        y1: Math.min(a.y, b.y),
+        x2: Math.max(a.x, b.x),
+        y2: Math.max(a.y, b.y),
+      };
+    }
+
+    function drawOverlay() {
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+      if (hoverPoint) {
+        const p = toDisplay(hoverPoint);
+        ctx.save();
+        ctx.strokeStyle = "rgba(217, 72, 65, 0.95)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(p.x + 0.5, 0);
+        ctx.lineTo(p.x + 0.5, overlay.height);
+        ctx.moveTo(0, p.y + 0.5);
+        ctx.lineTo(overlay.width, p.y + 0.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const activeBox = dragStart && dragCurrent
+        ? normalizeBox(dragStart, dragCurrent)
+        : selection;
+
+      if (activeBox) {
+        const topLeft = toDisplay({ x: activeBox.x1, y: activeBox.y1 });
+        const bottomRight = toDisplay({ x: activeBox.x2, y: activeBox.y2 });
+        const width = bottomRight.x - topLeft.x;
+        const height = bottomRight.y - topLeft.y;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(11, 110, 79, 0.16)";
+        ctx.strokeStyle = "rgba(11, 110, 79, 0.95)";
+        ctx.lineWidth = 2;
+        ctx.fillRect(topLeft.x, topLeft.y, width, height);
+        ctx.strokeRect(topLeft.x, topLeft.y, width, height);
+
+        const label = `x1=${activeBox.x1}, y1=${activeBox.y1}, x2=${activeBox.x2}, y2=${activeBox.y2}`;
+        ctx.font = "14px Segoe UI";
+        const metrics = ctx.measureText(label);
+        const labelWidth = metrics.width + 14;
+        const labelHeight = 28;
+        let labelX = topLeft.x + 8;
+        let labelY = topLeft.y + 8;
+
+        if (labelX + labelWidth > overlay.width) {
+          labelX = overlay.width - labelWidth - 8;
+        }
+        if (labelY + labelHeight > overlay.height) {
+          labelY = Math.max(8, topLeft.y - labelHeight - 8);
+        }
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+        ctx.fillRect(labelX, labelY, labelWidth, labelHeight);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(label, labelX + 7, labelY + 18);
+        ctx.restore();
+      }
+    }
+
+    function setZoom(percent) {
+      currentScale = percent / 100;
+      image.style.width = naturalWidth * currentScale + "px";
+      image.style.height = naturalHeight * currentScale + "px";
+      zoomInput.value = String(Math.round(percent));
+      zoomValue.textContent = `${Math.round(percent)}%`;
+      syncCanvas();
+    }
+
+    function scrollViewerToTopLeft() {
+      viewer.scrollLeft = 0;
+      viewer.scrollTop = 0;
+    }
+
+    function fitImageToViewer() {
+      if (!naturalWidth || !naturalHeight) {
+        return;
+      }
+
+      const padding = 24;
+      const scaleX = (viewer.clientWidth - padding) / naturalWidth;
+      const scaleY = (viewer.clientHeight - padding) / naturalHeight;
+      const scale = Math.min(scaleX, scaleY, 1);
+      const percent = Math.max(5, Math.floor(scale * 100));
+
+      viewMode = "fit";
+      updateZoomButtons();
+      setZoom(percent);
+      scrollViewerToTopLeft();
+    }
+
+    function applyManualZoom(percent, modeLabel = "manual") {
+      viewMode = modeLabel;
+      updateZoomButtons();
+      setZoom(percent);
+      scrollViewerToTopLeft();
+    }
+
+    function resetSelection() {
+      dragStart = null;
+      dragCurrent = null;
+      selection = null;
+      updateSelectionStats();
+      drawOverlay();
+    }
+
+    function loadImage(path) {
+      resetSelection();
+      hoverPoint = null;
+      imageMeta.textContent = "Loading image…";
+      image.onload = () => {
+        naturalWidth = image.naturalWidth;
+        naturalHeight = image.naturalHeight;
+        imageMeta.textContent = `${path} | ${naturalWidth} x ${naturalHeight}`;
+        fitImageToViewer();
+      };
+      image.onerror = () => {
+        imageMeta.textContent = "Could not load image. Check the path.";
+      };
+      image.src = path + "?t=" + Date.now();
+    }
+
+    image.addEventListener("mousemove", (event) => {
+      if (!naturalWidth || !naturalHeight) {
+        return;
+      }
+      const point = imagePointFromEvent(event);
+      updateCursor(point);
+      if (dragStart) {
+        dragCurrent = point;
+        selection = normalizeBox(dragStart, dragCurrent);
+        updateSelectionStats();
+      }
+    });
+
+    image.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      const point = imagePointFromEvent(event);
+      dragStart = point;
+      dragCurrent = point;
+      selection = normalizeBox(point, point);
+      updateSelectionStats();
+      drawOverlay();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!dragStart || !dragCurrent) {
+        return;
+      }
+      selection = normalizeBox(dragStart, dragCurrent);
+      dragStart = null;
+      dragCurrent = null;
+      updateSelectionStats();
+      drawOverlay();
+    });
+
+    image.addEventListener("mouseleave", () => {
+      if (!dragStart) {
+        hoverPoint = null;
+        cursorX.textContent = "-";
+        cursorY.textContent = "-";
+        cursorXY.textContent = "(-, -)";
+        drawOverlay();
+      }
+    });
+
+    zoomInput.addEventListener("input", () => {
+      if (naturalWidth && naturalHeight) {
+        applyManualZoom(Number(zoomInput.value));
+      }
+    });
+
+    loadImageButton.addEventListener("click", () => {
+      loadImage(imagePath.value.trim());
+    });
+
+    fitImageButton.addEventListener("click", () => {
+      fitImageToViewer();
+    });
+
+    zoom100Button.addEventListener("click", () => {
+      applyManualZoom(100, "100");
+    });
+
+    zoom200Button.addEventListener("click", () => {
+      applyManualZoom(200, "200");
+    });
+
+    resetSelectionButton.addEventListener("click", resetSelection);
+    window.addEventListener("resize", () => {
+      if (viewMode === "fit") {
+        fitImageToViewer();
+      } else {
+        syncCanvas();
+      }
+    });
+
+    loadImage(imagePath.value.trim());
+  </script>
+</body>
+</html>

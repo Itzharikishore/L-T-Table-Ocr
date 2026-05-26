@@ -138,6 +138,24 @@ def strip_grid_lines(binary_inv: np.ndarray) -> np.ndarray:
     return without_lines
 
 
+def add_ocr_border(image: np.ndarray, border: int, *, value: int = 255) -> np.ndarray:
+    if border <= 0:
+        return image
+    if image.ndim == 2:
+        fill_value: int | tuple[int, int, int] = value
+    else:
+        fill_value = (value, value, value)
+    return cv2.copyMakeBorder(
+        image,
+        border,
+        border,
+        border,
+        border,
+        cv2.BORDER_CONSTANT,
+        value=fill_value,
+    )
+
+
 def preprocess_for_ocr(
     cell: np.ndarray,
     *,
@@ -145,13 +163,14 @@ def preprocess_for_ocr(
     profile: str = "clean",
 ) -> np.ndarray:
     working = cell.copy()
-    if min(working.shape[:2]) > 4:
-        working = working[1:-1, 1:-1]
 
     if rotation == "ccw":
         working = cv2.rotate(working, cv2.ROTATE_90_COUNTERCLOCKWISE)
     elif rotation == "cw":
         working = cv2.rotate(working, cv2.ROTATE_90_CLOCKWISE)
+
+    border = max(3, int(round(min(working.shape[:2]) * 0.08)))
+    working = add_ocr_border(working, border)
 
     scale = 4
     if rotation != "none":
